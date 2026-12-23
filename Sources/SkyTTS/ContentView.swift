@@ -47,7 +47,14 @@ struct ContentView: View {
                     }
                     .disabled(model.permissionGranted)
                 }
-                Text("macOS requires Screen Recording permission for area capture. Sky TTS never grants this itself. If the system prompt does not appear, enable Sky TTS in System Settings → Privacy & Security → Screen Recording, then return here.")
+                Text(model.bundleIdentityDescription)
+                    .font(.caption.monospaced())
+                    .textSelection(.enabled)
+                Text(model.permissionDetail)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("macOS requires Screen Recording permission for area capture. Sky TTS never grants this itself. If the system prompt does not appear, enable the current dist/SkyTTS.app in System Settings → Privacy & Security → Screen Recording, then return here. After a rebuild, remove a stale SkyTTS.app row with the minus button and add the current app if the indicator stays off.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

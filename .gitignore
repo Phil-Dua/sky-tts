@@ -7,3 +7,4 @@ dist/
 .tmp-icon-verify.*/
 Resources/AppIcon/SkyTTS.iconset/
 Resources/AppIcon/preview-*.png
+LOCAL-LEARNING.md

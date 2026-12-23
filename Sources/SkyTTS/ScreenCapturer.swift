@@ -42,10 +42,10 @@ enum ScreenCapturer {
     }
 
     static func capture(region: SelectedRegion) async throws -> CGImage {
-        guard ScreenRecordingPermission.isGranted else {
-            throw ScreenCaptureError.permissionDenied
-        }
-
+        // Do not hard-fail on CGPreflightScreenCaptureAccess alone. After an
+        // ad-hoc rebuild, preflight can stay false even when ScreenCaptureKit
+        // can still see the current Settings grant, or the reverse. Capture
+        // itself is the authoritative check and does not grant permission.
         let displays = currentDisplays()
         guard !displays.isEmpty else { throw ScreenCaptureError.noDisplays }
 
@@ -53,6 +53,9 @@ enum ScreenCapturer {
         do {
             content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         } catch {
+            if !ScreenRecordingPermission.isGranted {
+                throw ScreenCaptureError.permissionDenied
+            }
             throw ScreenCaptureError.captureFailed(error.localizedDescription)
         }
 

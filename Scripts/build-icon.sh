@@ -9,7 +9,7 @@ ICNS="$ROOT/Resources/AppIcon.icns"
 mkdir -p "$ROOT/Resources/AppIcon"
 swift "$ROOT/Scripts/render-icon.swift" "$SRC_PNG"
 
-rm -rf "$ICONSET"
+# Keep the existing iconset directory and overwrite sizes in place.
 mkdir -p "$ICONSET"
 
 make_size() {

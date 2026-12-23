@@ -2,6 +2,10 @@
 
 Sky TTS is a native macOS app that reads Skydive’s on-screen visual responses aloud while Skydive continues to run. You choose a screen rectangle. The app captures that area, recognizes text with Vision, and speaks stable new text with `AVSpeechSynthesizer`.
 
+## Status
+
+The app builds and the core unit tests pass. On the current unchanged `dist/SkyTTS.app`, a first smoke test failed after an earlier Settings toggle, then a retest succeeded after that exact bundle was added and enabled. A future ad-hoc rebuild may need Screen Recording reauthorization. The cause of the first failure was not independently verified beyond the observed Settings and smoke-test sequence.
+
 Sky TTS does **not** inspect, hook, or reverse-engineer Skydive. It only reads pixels inside the rectangle you select. Capture, OCR, and speech stay on this Mac. The app has no networking code and does not upload images or recognized text.
 
 ## Requirements
@@ -40,7 +44,7 @@ Release build:
 open dist/SkyTTS.app
 ```
 
-Always launch `dist/SkyTTS.app`, not the raw SwiftPM binary in `.build/`. macOS attributes Screen Recording permission to an app bundle. The build script regenerates the icon, copies the executable, `Resources/Info.plist`, and `Resources/AppIcon.icns` into `dist/SkyTTS.app`, and ad-hoc signs the bundle when `codesign` is available. Signing does not grant permission.
+Always launch `dist/SkyTTS.app`, not the raw SwiftPM binary in `.build/`. macOS attributes Screen Recording permission to an app bundle. The app build copies the executable, `Resources/Info.plist`, and the existing `Resources/AppIcon.icns` into `dist/SkyTTS.app`, and ad-hoc signs the bundle when `codesign` is available. It does not regenerate or delete the local iconset or preview files. Signing does not grant permission.
 
 The app icon is original artwork: a pale macOS tile, cyan sky glow, and a navy microphone. It is intentionally similar in spirit to a sky-themed companion app, and the microphone keeps Sky TTS distinguishable. Rebuild it with `./Scripts/build-icon.sh`. The source renderer is `Scripts/render-icon.swift`; the 1024 px master is `Resources/AppIcon/SkyTTS-1024.png`.
 
@@ -53,19 +57,37 @@ Useful commands:
 | `./Scripts/build-icon.sh` | Regenerate the PNG master and `AppIcon.icns` |
 | `./Scripts/build-app.sh debug` | Create `dist/SkyTTS.app` |
 | `./Scripts/verify-icon.sh` | Check that the built bundle contains the icon |
+| `./Scripts/diagnose-signing.sh` | Print bundle ID, cdhash, and designated requirement |
 | `open dist/SkyTTS.app` | Launch the GUI |
 
 ## Permissions
 
-Screen capture requires **Screen Recording**. Sky TTS checks the current state with `CGPreflightScreenCaptureAccess` and shows whether access is granted.
+Screen capture requires **Screen Recording**. Sky TTS first checks `CGPreflightScreenCaptureAccess` and shows the bundle identifier and path so you can match the running app to the System Settings entry.
 
 - **Request Access** calls `CGRequestScreenCaptureAccess`. That only asks macOS to show the system prompt. You must approve it.
-- If the prompt does not appear, or access was denied earlier, enable **Sky TTS** yourself in **System Settings → Privacy & Security → Screen Recording**, then return to the app.
-- The permission indicator refreshes about every 1.5 seconds. If permission disappears while capture is running, Sky TTS stops.
+- If the prompt does not appear, or access was denied earlier, enable the current **dist/SkyTTS.app** yourself in **System Settings → Privacy & Security → Screen Recording**, then return to the app.
+- The permission indicator refreshes about every 1.5 seconds.
+- **Start** no longer stops solely because preflight is false. Start asks ScreenCaptureKit directly. If capture works, the indicator turns granted for that launch. If ScreenCaptureKit also denies access, status returns to permission needed.
+- This project does not run `tccutil`, edit TCC, query unrelated TCC rows, or change System Settings.
 
 Sky TTS does not grant permissions and does not open or edit System Settings for you. It does not request microphone, camera, accessibility, or network access. Speech uses the system voices already installed on the Mac.
 
-Until Screen Recording is granted, **Start** sets status to **Screen Recording permission needed** and does not capture.
+### Verified signing and identity findings
+
+These were checked locally on the rebuilt `dist/SkyTTS.app`:
+
+- Bundle identifier is `local.skytts.app`.
+- The bundle is ad-hoc signed. `codesign` reports `Signature=adhoc` and no Team ID.
+- The designated requirement is the binary cdhash, not a certificate identity.
+- Measured cdhashes from successive local rebuilds differed. Those values are build-specific and become stale after the next rebuild, so they are not published here.
+- The permission indicator uses `CGPreflightScreenCaptureAccess()` for the current process.
+- First manual smoke test on the current rebuilt `dist/SkyTTS.app`, after an earlier Settings entry had been toggled on: the indicator said Screen Recording not granted. After selecting visible neutral text and pressing **Start**, status became **Screen Recording permission needed** and **Not running**. No text was recognized or spoken. The app was then quit.
+- Follow-up retest on the same unchanged bundle: the old Settings entry was removed and this exact `dist/SkyTTS.app` was added and showed enabled. On launch, preflight reported granted. Selecting neutral ChatGPT help text and pressing **Start** produced **Capturing**, recognized text, **Speaking**, matching **Last spoken** text, and audible speech. **Stop** returned **Stopped** / **Not running**, and the app was quit.
+
+### Remaining permission caveat
+
+- A future ad-hoc rebuild may need Screen Recording reauthorization. That is an operational caveat, not a verified explanation of the first failed smoke test.
+- Diagnosis did not query the TCC database and does not assert a specific system cause for the first failure.
 
 ## Use
 
@@ -172,7 +194,9 @@ These checks need a person, the GUI, and usually Screen Recording permission. Th
 11. Confirm Skydive continues to operate normally while Sky TTS is running.
 12. Confirm the latest recognized text appears only in the Sky TTS window.
 
-A manual session already confirmed one live path: after Screen Recording was granted, selecting a visible text region produced recognized text and audible speech, then capture was stopped and Sky TTS was quit. That session did not exhaust the remaining checklist items, including multi-display selection, repeat suppression, suffix growth, cleared-text reset, and voice/rate changes.
+A manual session already confirmed one live path on an earlier build: after Screen Recording was granted, selecting a visible text region produced recognized text and audible speech, then capture was stopped and Sky TTS was quit. That session did not exhaust the remaining checklist items, including multi-display selection, repeat suppression, suffix growth, cleared-text reset, and voice/rate changes.
+
+On the current rebuilt `dist/SkyTTS.app`, the first smoke test failed: the indicator said not granted, **Start** ended at **Screen Recording permission needed** / **Not running**, and no text was recognized or spoken. After the old Settings entry was removed and this exact bundle was added and enabled, a retest on the same unchanged app succeeded: preflight reported granted, **Start** captured and spoke neutral help text, **Last spoken** matched, and **Stop** ended the session. Remaining checklist items such as multi-display selection, repeat suppression, suffix growth, cleared-text reset, and voice/rate changes were not part of that retest.
 
 Live OCR accuracy, real multi-display capture, and spoken audio can only be judged manually.
 
@@ -184,8 +208,8 @@ Install or select Xcode command-line tools using your normal Mac setup. This pro
 **The app builds, but Start never captures**  
 Launch `dist/SkyTTS.app`. A raw `.build/.../SkyTTS` binary may not appear as Sky TTS in Screen Recording settings.
 
-**Screen Recording stays “not granted”**  
-Approve the system prompt, or enable Sky TTS in System Settings → Privacy & Security → Screen Recording. If the app was rebuilt, macOS may treat it as a new client; enable the current `SkyTTS.app`. Then click back into the Sky TTS window so the indicator can refresh.
+**Screen Recording stays “not granted” after a rebuild**  
+This local app is ad-hoc signed. On the current bundle, a first smoke test failed after an earlier Settings toggle, and a later retest succeeded after the old entry was removed and this exact `dist/SkyTTS.app` was added and enabled. If a future rebuild shows not granted, do not assume an older Settings row authorizes the new binary. You can remove the old SkyTTS.app entry, add the current bundle, enable it, then quit and reopen that same app. The project will not reset TCC or change those settings. A future ad-hoc rebuild may need that reauthorization. Inspect signing with `./Scripts/diagnose-signing.sh`.
 
 **Status says “Select an area to capture”**  
 Choose a rectangle at least 20 × 20 points. A tiny or cancelled drag is discarded.
@@ -246,6 +270,7 @@ For better results, select a tight rectangle around still, high-contrast respons
 | `Scripts/build-icon.sh` | Reproducible icon build |
 | `Scripts/build-app.sh` | App bundle build |
 | `Scripts/verify-icon.sh` | Icon integration check |
+| `Scripts/diagnose-signing.sh` | Local signing and bundle-identity check |
 | `dist/SkyTTS.app` | Built application (created by the build script) |
 
 Local-only files such as `.build/`, `dist/`, `.tmp-icon-ref/`, generated iconsets, and `Resources/AppIcon/preview-*.png` are kept on disk when present and excluded from the public repository by `.gitignore`.

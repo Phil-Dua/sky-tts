@@ -26,12 +26,9 @@ WIDTH="$(sips -g pixelWidth "$SOURCE" | awk '/pixelWidth/ {print $2}')"
 HEIGHT="$(sips -g pixelHeight "$SOURCE" | awk '/pixelHeight/ {print $2}')"
 [[ "$WIDTH" == "1024" && "$HEIGHT" == "1024" ]] || fail "source PNG is ${WIDTH}x${HEIGHT}, expected 1024x1024"
 
-TMP_ICONSET="$(mktemp -d "$ROOT/.tmp-icon-verify.XXXXXX")"
-cleanup() { rm -rf "$TMP_ICONSET"; }
-trap cleanup EXIT
-
-iconutil -c iconset "$ICNS" -o "$TMP_ICONSET/AppIcon.iconset"
-[[ -f "$TMP_ICONSET/AppIcon.iconset/icon_512x512@2x.png" ]] || fail "bundled icns is missing 1024px representation"
+ICNS_WIDTH="$(sips -g pixelWidth "$ICNS" | awk '/pixelWidth/ {print $2}')"
+ICNS_HEIGHT="$(sips -g pixelHeight "$ICNS" | awk '/pixelHeight/ {print $2}')"
+[[ "$ICNS_WIDTH" == "1024" && "$ICNS_HEIGHT" == "1024" ]] || fail "bundled icns is ${ICNS_WIDTH}x${ICNS_HEIGHT}, expected 1024x1024"
 
 # Temporary Skydive reference art must not ship inside the app bundle.
 if find "$APP" -iname '*skydive*' | grep -q .; then

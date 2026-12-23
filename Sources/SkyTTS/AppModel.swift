@@ -11,6 +11,7 @@ final class AppModel: ObservableObject {
     @Published var lastRecognizedText: String = ""
     @Published var lastSpokenText: String = ""
     @Published var permissionGranted: Bool = ScreenRecordingPermission.isGranted
+    @Published var permissionDetail: String = ""
     @Published var voices: [AVSpeechSynthesisVoice] = []
     @Published var selectedVoiceIdentifier: String = ""
     @Published var speechRate: Float = AVSpeechUtteranceDefaultSpeechRate
@@ -25,6 +26,7 @@ final class AppModel: ObservableObject {
     private var deduplicator = SpeechDeduplicator()
     private var captureTask: Task<Void, Never>?
     private var permissionTimer: Timer?
+    private var captureConfirmedAccess = false
 
     init() {
         voices = speech.availableVoices
@@ -45,6 +47,10 @@ final class AppModel: ObservableObject {
         }
     }
 
+    var bundleIdentityDescription: String {
+        "\(ScreenRecordingPermission.bundleIdentifier)  •  \(ScreenRecordingPermission.bundlePath)"
+    }
+
     var selectedAreaDescription: String {
         guard let region = selectedRegion else {
             return "No area selected"
@@ -61,8 +67,18 @@ final class AppModel: ObservableObject {
     }
 
     func refreshPermission() {
-        permissionGranted = ScreenRecordingPermission.isGranted
-        if isRunning && !permissionGranted {
+        let preflightGranted = ScreenRecordingPermission.isGranted
+        permissionGranted = preflightGranted || captureConfirmedAccess
+        if permissionGranted {
+            permissionDetail = preflightGranted
+                ? "Preflight reports Screen Recording granted for this process."
+                : "Capture succeeded for this launch. Preflight is still false, which can happen after an ad-hoc rebuild."
+        } else if !ScreenRecordingPermission.isBundledApp {
+            permissionDetail = "Launch dist/SkyTTS.app so macOS can attribute Screen Recording to this bundle."
+        } else {
+            permissionDetail = "Preflight reports not granted for this build. System Settings can still show an older SkyTTS.app entry as on after a rebuild, because ad-hoc signing ties the grant to the binary hash."
+        }
+        if isRunning && !permissionGranted && !captureConfirmedAccess {
             stop(reason: .needsScreenRecordingPermission)
         }
     }
@@ -98,10 +114,6 @@ final class AppModel: ObservableObject {
 
     func start() {
         refreshPermission()
-        guard permissionGranted else {
-            status = .needsScreenRecordingPermission
-            return
-        }
         guard selectedRegion != nil else {
             status = .needsArea
             return
@@ -150,6 +162,9 @@ final class AppModel: ObservableObject {
                 status = speech.isSpeaking ? .speaking : .capturing
                 let image = try await ScreenCapturer.capture(region: region)
                 if Task.isCancelled || !isRunning { return }
+                captureConfirmedAccess = true
+                permissionGranted = true
+                permissionDetail = "Capture succeeded for this launch."
 
                 status = speech.isSpeaking ? .speaking : .recognizing
                 let text = try await recognizeOffMain(image)
@@ -159,7 +174,13 @@ final class AppModel: ObservableObject {
                 applyDedup(text)
             } catch {
                 if Task.isCancelled || !isRunning { return }
-                status = .error(error.localizedDescription)
+                if let captureError = error as? ScreenCaptureError, case .permissionDenied = captureError {
+                    captureConfirmedAccess = false
+                    permissionGranted = false
+                    status = .needsScreenRecordingPermission
+                } else {
+                    status = .error(error.localizedDescription)
+                }
                 isRunning = false
                 speech.stop()
                 return
