@@ -1,0 +1,9 @@
+.build/
+dist/
+.swiftpm/
+*.xcodeproj
+.DS_Store
+.tmp-icon-ref/
+.tmp-icon-verify.*/
+Resources/AppIcon/SkyTTS.iconset/
+Resources/AppIcon/preview-*.png
