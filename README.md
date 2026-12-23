@@ -1,4 +1,5 @@
 # Sky TTS
+<img src="Resources/AppIcon/SkyTTS-1024.png" alt="Sky TTS logo" width="128">
 
 Sky TTS is a native macOS app that reads Skydive’s on-screen visual responses aloud while Skydive continues to run. You choose a screen rectangle. The app captures that area, recognizes text with Vision, and speaks stable new text with `AVSpeechSynthesizer`.
 
